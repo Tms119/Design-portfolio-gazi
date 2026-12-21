@@ -18,7 +18,6 @@ export default defineConfig({
     },
     env: {
       DB: bindings.d1({ name: 'gazi-portfolio-db' }),
-      MEDIA: bindings.r2({ name: 'gazi-portfolio-media' }),
       ADMIN_PASSWORD: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
     },

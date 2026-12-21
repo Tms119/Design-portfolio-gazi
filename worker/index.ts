@@ -4,7 +4,6 @@ import { CASE_STUDIES, TESTIMONIALS } from '../src/data/portfolio';
 
 export interface Env {
   DB: D1Database;
-  MEDIA: R2Bucket;
   ADMIN_PASSWORD?: string;
   SESSION_SECRET?: string;
 }
@@ -115,6 +114,14 @@ async function ensureSchemaAndSeed(db: D1Database): Promise<void> {
       CREATE TABLE IF NOT EXISTS site_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
+      )
+    `),
+    db.prepare(`
+      CREATE TABLE IF NOT EXISTS media (
+        key TEXT PRIMARY KEY,
+        content_type TEXT NOT NULL,
+        data BLOB NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )
     `),
   ]);
@@ -339,31 +346,43 @@ app.get('/api/projects', async (c) => {
   }
 });
 
-// Stream uploaded portfolio media directly from Cloudflare R2
+// Serve uploaded portfolio media from D1 with immutable edge caching
 app.get('/api/media/:key', async (c) => {
   const key = c.req.param('key');
   if (!key || key.includes('..') || key.includes('/')) {
     return c.json({ error: 'Invalid media key' }, 400);
   }
 
-  const obj = await c.env.MEDIA.get(key);
-  if (!obj) {
+  await ensureSchemaAndSeed(c.env.DB);
+  const row = await c.env.DB.prepare('SELECT content_type, data FROM media WHERE key = ?')
+    .bind(key)
+    .first<{ content_type: string; data: number[] | ArrayBuffer | Uint8Array }>();
+
+  if (!row || !row.data) {
     return c.json({ error: 'Media not found' }, 404);
   }
 
-  const headers = new Headers();
-  obj.writeHttpMetadata(headers);
-  headers.set('etag', obj.httpEtag);
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
+  const bytes =
+    row.data instanceof Uint8Array
+      ? row.data
+      : row.data instanceof ArrayBuffer
+        ? new Uint8Array(row.data)
+        : new Uint8Array(row.data);
 
-  return new Response(obj.body, { headers });
+  return new Response(bytes, {
+    headers: {
+      'content-type': row.content_type || 'image/jpeg',
+      'cache-control': 'public, max-age=31536000, immutable',
+    },
+  });
 });
 
-// Admin R2 image upload (supports single posts, banners, infographics & multi-slide carousels)
+// Admin image upload stored in Cloudflare D1 (100% free tier, no R2 card required)
 app.post('/api/admin/upload', async (c) => {
   if (!(await requireAdmin(c))) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    await ensureSchemaAndSeed(c.env.DB);
     const formData = await c.req.formData();
     const file = formData.get('file');
     if (!(file instanceof File)) {
@@ -381,18 +400,20 @@ app.post('/api/admin/upload', async (c) => {
       return c.json({ error: 'Only PNG, JPEG, WebP, AVIF, or GIF images are allowed.' }, 400);
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      return c.json({ error: 'File exceeds 10MB limit.' }, 400);
+    if (file.size > 1.8 * 1024 * 1024) {
+      return c.json(
+        { error: 'Please keep images under 1.8MB (export as WebP or JPEG for fastest loading).' },
+        400
+      );
     }
 
     const ext = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
     const key = `${crypto.randomUUID()}.${ext}`;
+    const bytes = new Uint8Array(await file.arrayBuffer());
 
-    await c.env.MEDIA.put(key, file.stream(), {
-      httpMetadata: {
-        contentType: file.type,
-      },
-    });
+    await c.env.DB.prepare('INSERT INTO media (key, content_type, data) VALUES (?, ?, ?)')
+      .bind(key, file.type, bytes)
+      .run();
 
     console.log(JSON.stringify({ level: 'info', event: 'media_uploaded', key, size: file.size }));
     return c.json({ ok: true, key, url: `/api/media/${key}` }, 201);
