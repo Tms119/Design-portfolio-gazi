@@ -79,6 +79,7 @@ export function App() {
 
   const [selectedTool, setSelectedTool] = useState(SHOGI_TOOLS[0]);
   const [liveProjects, setLiveProjects] = useState<CaseStudy[]>(CASE_STUDIES);
+  const [totalProjectsCount, setTotalProjectsCount] = useState<number>(CASE_STUDIES.length);
   const [liveTestimonials, setLiveTestimonials] = useState(TESTIMONIALS);
   const [liveSettings, setLiveSettings] = useState<Record<string, string>>({
     designerName: 'GAZI AL SAHAB',
@@ -116,6 +117,9 @@ export function App() {
         if (!data) return;
         if (Array.isArray(data.projects) && data.projects.length > 0) {
           setLiveProjects(data.projects);
+        }
+        if (typeof data.totalProjects === 'number') {
+          setTotalProjectsCount(data.totalProjects);
         }
         if (Array.isArray(data.testimonials) && data.testimonials.length > 0) {
           setLiveTestimonials(data.testimonials);
@@ -363,6 +367,9 @@ export function App() {
         >
           WORK
         </button>
+        <a href="/work" className="top-nav-btn">
+          VAULT ({totalProjectsCount > 6 ? `${totalProjectsCount}` : 'ALL'})
+        </a>
         <button
           type="button"
           className={`top-nav-btn ${activeSectionIndex === 3 ? 'is-active' : ''}`}
@@ -607,7 +614,7 @@ export function App() {
                       SELECTED WORK
                     </h2>
                   </div>
-                  <div className="work-filters" role="tablist" aria-label="Filter work by type">
+                    <div className="work-filters" role="tablist" aria-label="Filter work by type">
                     {[
                       { key: 'ALL', label: 'All' },
                       { key: 'SINGLE POST', label: 'Single Posts' },
@@ -626,6 +633,13 @@ export function App() {
                         {f.label}
                       </button>
                     ))}
+                    <a
+                      href="/work"
+                      className="work-filter-btn is-active"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      Open Full Vault →
+                    </a>
                   </div>
                 </div>
 
@@ -636,7 +650,15 @@ export function App() {
                     onClick={() => setActiveStudy(featuredStudy)}
                   >
                     <div className="deckled-frame">
-                      <CaseStudyVisual styleType={featuredStudy.accentStyle} />
+                      {featuredStudy.coverUrl ? (
+                        <img
+                          src={featuredStudy.coverUrl}
+                          alt={featuredStudy.title}
+                          style={{ width: '100%', height: 200, objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : (
+                        <CaseStudyVisual styleType={featuredStudy.accentStyle} />
+                      )}
                     </div>
                     <span className="eyebrow">{featuredStudy.category}</span>
                     <h3 className="featured-work-title">{featuredStudy.title}</h3>

@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS projects (
   challenge TEXT NOT NULL DEFAULT '',
   approach TEXT NOT NULL DEFAULT '',
   accent_style TEXT NOT NULL DEFAULT 'single',
+  cover_url TEXT NOT NULL DEFAULT '',
+  slides_json TEXT NOT NULL DEFAULT '[]',
   featured INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

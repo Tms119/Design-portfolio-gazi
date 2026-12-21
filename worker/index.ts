@@ -4,6 +4,7 @@ import { CASE_STUDIES, TESTIMONIALS } from '../src/data/portfolio';
 
 export interface Env {
   DB: D1Database;
+  MEDIA: R2Bucket;
   ADMIN_PASSWORD?: string;
   SESSION_SECRET?: string;
 }
@@ -80,6 +81,8 @@ async function ensureSchemaAndSeed(db: D1Database): Promise<void> {
         challenge TEXT NOT NULL DEFAULT '',
         approach TEXT NOT NULL DEFAULT '',
         accent_style TEXT NOT NULL DEFAULT 'single',
+        cover_url TEXT NOT NULL DEFAULT '',
+        slides_json TEXT NOT NULL DEFAULT '[]',
         featured INTEGER NOT NULL DEFAULT 0,
         sort_order INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -115,6 +118,18 @@ async function ensureSchemaAndSeed(db: D1Database): Promise<void> {
       )
     `),
   ]);
+
+  // Safely add new columns if upgrading an existing local D1 database
+  try {
+    await db.prepare("ALTER TABLE projects ADD COLUMN cover_url TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.prepare("ALTER TABLE projects ADD COLUMN slides_json TEXT NOT NULL DEFAULT '[]'").run();
+  } catch {
+    // Column already exists
+  }
 
   const projectCount = await db
     .prepare('SELECT COUNT(*) as count FROM projects')
@@ -200,7 +215,7 @@ app.get('/api/portfolio', async (c) => {
       c.env.DB.prepare('SELECT key, value FROM site_settings').all<{ key: string; value: string }>(),
     ]);
 
-    const projects = (projectsRes.results || []).map((row: Record<string, unknown>) => ({
+    const projects = (projectsRes.results || []).slice(0, 6).map((row: Record<string, unknown>) => ({
       id: String(row.id),
       category: String(row.category),
       title: String(row.title),
@@ -211,8 +226,14 @@ app.get('/api/portfolio', async (c) => {
       challenge: String(row.challenge || ''),
       approach: String(row.approach || ''),
       accentStyle: String(row.accent_style || 'single'),
+      coverUrl: String(row.cover_url || ''),
+      slides: JSON.parse(String(row.slides_json || '[]')),
       featured: Boolean(row.featured),
     }));
+
+    const totalProjectsRes = await c.env.DB.prepare('SELECT COUNT(*) as count FROM projects').first<{
+      count: number;
+    }>();
 
     const testimonials = (testimonialsRes.results || []).map((row: Record<string, unknown>) => ({
       id: String(row.id),
@@ -227,10 +248,157 @@ app.get('/api/portfolio', async (c) => {
       settings[row.key] = row.value;
     }
 
-    return c.json({ projects, testimonials, settings });
+    return c.json({
+      projects,
+      totalProjects: totalProjectsRes?.count ?? projects.length,
+      testimonials,
+      settings,
+    });
   } catch (err) {
     console.error(JSON.stringify({ level: 'error', route: '/api/portfolio', error: String(err) }));
     return c.json({ error: 'Failed to load portfolio data' }, 500);
+  }
+});
+
+// Paginated & filterable archive endpoint for 100-500+ designs (/work Vault)
+app.get('/api/projects', async (c) => {
+  try {
+    await ensureSchemaAndSeed(c.env.DB);
+    const category = (c.req.query('category') || 'ALL').trim();
+    const q = (c.req.query('q') || '').trim().toLowerCase();
+    const page = Math.max(1, Number(c.req.query('page') || 1) || 1);
+    const limit = Math.min(60, Math.max(6, Number(c.req.query('limit') || 24) || 24));
+    const offset = (page - 1) * limit;
+
+    const whereClauses: string[] = [];
+    const params: unknown[] = [];
+
+    if (category && category !== 'ALL') {
+      whereClauses.push('category = ?');
+      params.push(category);
+    }
+    if (q) {
+      whereClauses.push('(LOWER(title) LIKE ? OR LOWER(summary) LIKE ? OR LOWER(metric) LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
+
+    const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+
+    const [rowsRes, countRes, catCountsRes] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT * FROM projects ${whereSql} ORDER BY featured DESC, sort_order ASC, created_at DESC LIMIT ? OFFSET ?`
+      )
+        .bind(...params, limit, offset)
+        .all(),
+      c.env.DB.prepare(`SELECT COUNT(*) as total FROM projects ${whereSql}`)
+        .bind(...params)
+        .first<{ total: number }>(),
+      c.env.DB.prepare('SELECT category, COUNT(*) as count FROM projects GROUP BY category').all<{
+        category: string;
+        count: number;
+      }>(),
+    ]);
+
+    const projects = (rowsRes.results || []).map((row: Record<string, unknown>) => ({
+      id: String(row.id),
+      category: String(row.category),
+      title: String(row.title),
+      summary: String(row.summary),
+      metric: String(row.metric),
+      tools: JSON.parse(String(row.tools_json || '["Figma","Photoshop"]')),
+      deliverables: JSON.parse(String(row.deliverables_json || '[]')),
+      challenge: String(row.challenge || ''),
+      approach: String(row.approach || ''),
+      accentStyle: String(row.accent_style || 'single'),
+      coverUrl: String(row.cover_url || ''),
+      slides: JSON.parse(String(row.slides_json || '[]')),
+      featured: Boolean(row.featured),
+    }));
+
+    const total = countRes?.total ?? 0;
+    const categoryCounts: Record<string, number> = {};
+    let allCount = 0;
+    for (const r of catCountsRes.results || []) {
+      categoryCounts[r.category] = r.count;
+      allCount += r.count;
+    }
+    categoryCounts.ALL = allCount;
+
+    return c.json({
+      projects,
+      total,
+      page,
+      limit,
+      hasMore: offset + projects.length < total,
+      categoryCounts,
+    });
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', route: '/api/projects', error: String(err) }));
+    return c.json({ error: 'Failed to load design archive' }, 500);
+  }
+});
+
+// Stream uploaded portfolio media directly from Cloudflare R2
+app.get('/api/media/:key', async (c) => {
+  const key = c.req.param('key');
+  if (!key || key.includes('..') || key.includes('/')) {
+    return c.json({ error: 'Invalid media key' }, 400);
+  }
+
+  const obj = await c.env.MEDIA.get(key);
+  if (!obj) {
+    return c.json({ error: 'Media not found' }, 404);
+  }
+
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('etag', obj.httpEtag);
+  headers.set('cache-control', 'public, max-age=31536000, immutable');
+
+  return new Response(obj.body, { headers });
+});
+
+// Admin R2 image upload (supports single posts, banners, infographics & multi-slide carousels)
+app.post('/api/admin/upload', async (c) => {
+  if (!(await requireAdmin(c))) return c.json({ error: 'Unauthorized' }, 401);
+
+  try {
+    const formData = await c.req.formData();
+    const file = formData.get('file');
+    if (!(file instanceof File)) {
+      return c.json({ error: 'Image file is required.' }, 400);
+    }
+
+    const allowedTypes = new Set([
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/avif',
+      'image/gif',
+    ]);
+    if (!allowedTypes.has(file.type)) {
+      return c.json({ error: 'Only PNG, JPEG, WebP, AVIF, or GIF images are allowed.' }, 400);
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      return c.json({ error: 'File exceeds 10MB limit.' }, 400);
+    }
+
+    const ext = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+    const key = `${crypto.randomUUID()}.${ext}`;
+
+    await c.env.MEDIA.put(key, file.stream(), {
+      httpMetadata: {
+        contentType: file.type,
+      },
+    });
+
+    console.log(JSON.stringify({ level: 'info', event: 'media_uploaded', key, size: file.size }));
+    return c.json({ ok: true, key, url: `/api/media/${key}` }, 201);
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'error', route: '/api/admin/upload', error: String(err) }));
+    return c.json({ error: 'Upload failed' }, 500);
   }
 });
 
@@ -360,6 +528,8 @@ app.post('/api/admin/projects', async (c) => {
     challenge?: string;
     approach?: string;
     accentStyle?: string;
+    coverUrl?: string;
+    slides?: string[];
     featured?: boolean;
   }>();
 
@@ -372,10 +542,13 @@ app.post('/api/admin/projects', async (c) => {
     await c.env.DB.prepare('UPDATE projects SET featured = 0').run();
   }
 
+  const slides = Array.isArray(body.slides) ? body.slides.filter(Boolean) : [];
+  const coverUrl = (body.coverUrl || slides[0] || '').trim();
+
   await c.env.DB.prepare(
     `INSERT INTO projects
-     (id, category, title, summary, metric, tools_json, deliverables_json, challenge, approach, accent_style, featured, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+     (id, category, title, summary, metric, tools_json, deliverables_json, challenge, approach, accent_style, cover_url, slides_json, featured, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
   )
     .bind(
       id,
@@ -388,11 +561,54 @@ app.post('/api/admin/projects', async (c) => {
       (body.challenge || '').trim(),
       (body.approach || '').trim(),
       body.accentStyle || 'single',
+      coverUrl,
+      JSON.stringify(slides),
       body.featured ? 1 : 0
     )
     .run();
 
   return c.json({ ok: true, id }, 201);
+});
+
+// Bulk create projects (for uploading 20-50+ single posts / infographics / banners at once)
+app.post('/api/admin/projects/bulk', async (c) => {
+  if (!(await requireAdmin(c))) return c.json({ error: 'Unauthorized' }, 401);
+  await ensureSchemaAndSeed(c.env.DB);
+  const body = await c.req.json<{
+    items: Array<{
+      category: string;
+      title: string;
+      summary?: string;
+      metric?: string;
+      coverUrl: string;
+      accentStyle?: string;
+    }>;
+  }>();
+
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return c.json({ error: 'At least one project item is required.' }, 400);
+  }
+
+  const stmts = body.items.slice(0, 100).map((item) =>
+    c.env.DB.prepare(
+      `INSERT INTO projects
+       (id, category, title, summary, metric, tools_json, deliverables_json, challenge, approach, accent_style, cover_url, slides_json, featured, sort_order)
+       VALUES (?, ?, ?, ?, ?, '["Figma","Photoshop"]', '[]', '', '', ?, ?, ?, 0, 0)`
+    ).bind(
+      crypto.randomUUID(),
+      (item.category || 'SINGLE POST').trim(),
+      (item.title || 'Untitled Design').trim(),
+      (item.summary || 'Designed in Figma & Photoshop for high-retention LinkedIn feeds.').trim(),
+      (item.metric || 'Shipped for LinkedIn').trim(),
+      item.accentStyle || 'single',
+      item.coverUrl.trim(),
+      JSON.stringify([item.coverUrl.trim()])
+    )
+  );
+
+  await c.env.DB.batch(stmts);
+  console.log(JSON.stringify({ level: 'info', event: 'projects_bulk_created', count: stmts.length }));
+  return c.json({ ok: true, count: stmts.length }, 201);
 });
 
 app.put('/api/admin/projects/:id', async (c) => {

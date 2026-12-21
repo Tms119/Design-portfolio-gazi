@@ -10,6 +10,8 @@ import {
   Settings,
   Trash2,
   Lock,
+  Upload,
+  Images,
 } from 'lucide-react';
 import { CaseStudy, Testimonial } from '../data/portfolio';
 import '../styles/admin.css';
@@ -40,10 +42,11 @@ export const AdminPanel: React.FC = () => {
 
   const [inquiries, setInquiries] = useState<InquiryRow[]>([]);
   const [projects, setProjects] = useState<CaseStudy[]>([]);
+  const [totalProjects, setTotalProjects] = useState(0);
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
 
-  // New project form state
+  // Single / Multi-slide project form state
   const [newProject, setNewProject] = useState({
     category: 'CAROUSEL DESIGN',
     title: '',
@@ -56,6 +59,13 @@ export const AdminPanel: React.FC = () => {
     accentStyle: 'carousel',
     featured: false,
   });
+  const [uploadedSlides, setUploadedSlides] = useState<string[]>([]);
+  const [uploadingSlides, setUploadingSlides] = useState(false);
+
+  // Bulk upload state (upload 10-50 single posts / infographics / banners at once)
+  const [bulkCategory, setBulkCategory] = useState('SINGLE POST');
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkUploading, setBulkUploading] = useState(false);
 
   // New testimonial form state
   const [newTestimonial, setNewTestimonial] = useState({
@@ -75,8 +85,9 @@ export const AdminPanel: React.FC = () => {
     setLoadingData(true);
     setErrorMsg('');
     try {
-      const [portfolioRes, inquiriesRes] = await Promise.all([
+      const [portfolioRes, projectsRes, inquiriesRes] = await Promise.all([
         fetch('/api/portfolio'),
+        fetch('/api/projects?limit=60&page=1'),
         fetch('/api/admin/inquiries'),
       ]);
       if (inquiriesRes.status === 401) {
@@ -84,8 +95,10 @@ export const AdminPanel: React.FC = () => {
         return;
       }
       const portfolioJson = await portfolioRes.json();
+      const projectsJson = await projectsRes.json();
       const inquiriesJson = await inquiriesRes.json();
-      setProjects(portfolioJson.projects || []);
+      setProjects(projectsJson.projects || portfolioJson.projects || []);
+      setTotalProjects(projectsJson.total ?? (portfolioJson.projects || []).length);
       setTestimonials(portfolioJson.testimonials || []);
       setSettings(portfolioJson.settings || {});
       setInquiries(inquiriesJson.inquiries || []);
@@ -158,6 +171,93 @@ export const AdminPanel: React.FC = () => {
     }
   };
 
+  const uploadFileToR2 = async (file: File): Promise<string> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    return data.url as string;
+  };
+
+  const handleSlideFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingSlides(true);
+    setErrorMsg('');
+    try {
+      const urls: string[] = [];
+      for (const file of files) {
+        const url = await uploadFileToR2(file);
+        urls.push(url);
+      }
+      setUploadedSlides((prev) => [...prev, ...urls]);
+      flashToast(`Uploaded ${urls.length} image(s) to Cloudflare R2!`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setUploadingSlides(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleBulkFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setBulkUploading(true);
+    setErrorMsg('');
+    try {
+      const items: Array<{
+        category: string;
+        title: string;
+        coverUrl: string;
+        accentStyle: string;
+      }> = [];
+
+      for (let i = 0; i < files.length; i++) {
+        setBulkStatus(`Uploading ${i + 1} / ${files.length} to Cloudflare R2…`);
+        const file = files[i];
+        const coverUrl = await uploadFileToR2(file);
+        const cleanTitle = file.name
+          .replace(/\.[^.]+$/, '')
+          .replace(/[-_]+/g, ' ')
+          .trim();
+        items.push({
+          category: bulkCategory,
+          title: cleanTitle || `${bulkCategory} #${i + 1}`,
+          coverUrl,
+          accentStyle:
+            bulkCategory === 'BANNER DESIGN'
+              ? 'banner'
+              : bulkCategory === 'CAROUSEL DESIGN'
+                ? 'carousel'
+                : 'single',
+        });
+      }
+
+      setBulkStatus(`Saving ${items.length} designs to D1…`);
+      const res = await fetch('/api/admin/projects/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Bulk publish failed.');
+      }
+
+      setBulkStatus('');
+      flashToast(`Bulk published ${items.length} designs straight to /work Vault!`);
+      loadAllData();
+    } catch (err) {
+      setBulkStatus('');
+      setErrorMsg(err instanceof Error ? err.message : 'Bulk upload failed.');
+    } finally {
+      setBulkUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const createProject = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await fetch('/api/admin/projects', {
@@ -165,6 +265,8 @@ export const AdminPanel: React.FC = () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...newProject,
+        coverUrl: uploadedSlides[0] || '',
+        slides: uploadedSlides,
         tools: newProject.tools.split(',').map((s) => s.trim()).filter(Boolean),
         deliverables: newProject.deliverables.split(',').map((s) => s.trim()).filter(Boolean),
       }),
@@ -182,7 +284,8 @@ export const AdminPanel: React.FC = () => {
         accentStyle: 'carousel',
         featured: false,
       });
-      flashToast('Project published to D1!');
+      setUploadedSlides([]);
+      flashToast('Project published to D1 & /work Vault!');
       loadAllData();
     } else {
       const err = await res.json();
@@ -310,6 +413,9 @@ export const AdminPanel: React.FC = () => {
             <button type="button" className="admin-icon-btn" onClick={loadAllData}>
               <RefreshCw size={14} className={loadingData ? 'spin' : ''} /> Refresh
             </button>
+            <a href="/work" className="admin-icon-btn">
+              <Images size={14} /> Open /work Vault
+            </a>
             <a href="/" className="admin-icon-btn">
               <ArrowLeft size={14} /> View Live Site
             </a>
@@ -333,8 +439,8 @@ export const AdminPanel: React.FC = () => {
             <span className="admin-kpi-value">{inquiries.length}</span>
           </div>
           <div className="admin-kpi-card">
-            <span className="eyebrow">LIVE PROJECTS</span>
-            <span className="admin-kpi-value">{projects.length}</span>
+            <span className="eyebrow">VAULT DESIGNS</span>
+            <span className="admin-kpi-value">{totalProjects || projects.length}</span>
           </div>
           <div className="admin-kpi-card">
             <span className="eyebrow">TESTIMONIALS</span>
@@ -450,9 +556,50 @@ export const AdminPanel: React.FC = () => {
         {/* TAB 2: PROJECTS */}
         {activeTab === 'projects' && (
           <>
+            {/* BULK QUICK UPLOADER FOR 100-200+ DESIGNS */}
+            <section className="admin-panel-card" style={{ borderColor: 'rgba(139, 42, 34, 0.3)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                <div>
+                  <span className="eyebrow">FAST BULK IMPORT · CLOUDFLARE R2</span>
+                  <h2 style={{ fontSize: 19, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
+                    <Upload size={18} /> Bulk Upload Single Posts / Infographics / Banners
+                  </h2>
+                  <p className="body-copy" style={{ fontSize: 13.5, marginTop: 4 }}>
+                    Select 10–50 design images at once — each file is uploaded to R2 and auto-published as its own card in <code>/work</code>.
+                  </p>
+                </div>
+              </div>
+
+              <div className="admin-form-grid" style={{ alignItems: 'center' }}>
+                <select
+                  className="form-select"
+                  value={bulkCategory}
+                  onChange={(e) => setBulkCategory(e.target.value)}
+                >
+                  <option value="SINGLE POST">Category: SINGLE POST</option>
+                  <option value="INFOGRAPHIC">Category: INFOGRAPHIC</option>
+                  <option value="BANNER DESIGN">Category: BANNER DESIGN</option>
+                  <option value="BRAND SYSTEM">Category: BRAND SYSTEM</option>
+                </select>
+
+                <label className="btn-send-it" style={{ textAlign: 'center', display: 'block' }}>
+                  {bulkUploading ? bulkStatus || 'UPLOADING…' : 'SELECT MULTIPLE IMAGES TO BULK UPLOAD'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={bulkUploading}
+                    onChange={handleBulkFilesUpload}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+              </div>
+            </section>
+
+            {/* SINGLE / MULTI-SLIDE CAROUSEL CREATOR */}
             <form className="admin-panel-card" onSubmit={createProject}>
               <h2 style={{ fontSize: 19, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Plus size={18} /> Add New Portfolio Project
+                <Plus size={18} /> Add Carousel Deck or Featured Case Study
               </h2>
               <div className="admin-form-grid">
                 <input
@@ -480,16 +627,68 @@ export const AdminPanel: React.FC = () => {
                   value={newProject.metric}
                   onChange={(e) => setNewProject({ ...newProject, metric: e.target.value })}
                 />
-                <select
-                  className="form-select"
-                  value={newProject.accentStyle}
-                  onChange={(e) => setNewProject({ ...newProject, accentStyle: e.target.value })}
-                >
-                  <option value="carousel">Visual Preview: Carousel</option>
-                  <option value="single">Visual Preview: Single Post / Infographic</option>
-                  <option value="banner">Visual Preview: LinkedIn Banner</option>
-                </select>
+                <label className="admin-icon-btn" style={{ justifyContent: 'center', padding: '10px 14px' }}>
+                  <Upload size={15} />
+                  {uploadingSlides
+                    ? 'Uploading to R2…'
+                    : `Upload Cover / Carousel Slides (${uploadedSlides.length} attached)`}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingSlides}
+                    onChange={handleSlideFilesChange}
+                    style={{ display: 'none' }}
+                  />
+                </label>
               </div>
+
+              {uploadedSlides.length > 0 && (
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {uploadedSlides.map((url, idx) => (
+                    <div
+                      key={url}
+                      style={{
+                        position: 'relative',
+                        width: 78,
+                        height: 78,
+                        borderRadius: 8,
+                        overflow: 'hidden',
+                        border: '1px solid rgba(139, 42, 34, 0.3)',
+                      }}
+                    >
+                      <img
+                        src={url}
+                        alt={`Slide ${idx + 1}`}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploadedSlides((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        style={{
+                          position: 'absolute',
+                          top: 2,
+                          right: 2,
+                          background: 'rgba(0,0,0,0.75)',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 999,
+                          width: 18,
+                          height: 18,
+                          fontSize: 11,
+                          cursor: 'pointer',
+                        }}
+                        aria-label="Remove slide"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <textarea
                 className="admin-textarea"
                 required
@@ -517,7 +716,7 @@ export const AdminPanel: React.FC = () => {
                   checked={newProject.featured}
                   onChange={(e) => setNewProject({ ...newProject, featured: e.target.checked })}
                 />
-                Set as Featured Left Showcase Card
+                Set as Featured Left Showcase Card on Home Handscroll
               </label>
               <button type="submit" className="btn-send-it" style={{ maxWidth: 260 }}>
                 PUBLISH PROJECT
@@ -525,21 +724,39 @@ export const AdminPanel: React.FC = () => {
             </form>
 
             <section className="admin-panel-card">
-              <h2 style={{ fontSize: 19, fontWeight: 600 }}>Published Projects ({projects.length})</h2>
+              <h2 style={{ fontSize: 19, fontWeight: 600 }}>
+                Published Vault Designs ({totalProjects || projects.length})
+              </h2>
               <div className="admin-item-list">
                 {projects.map((p) => (
                   <div key={p.id} className="admin-item-row">
-                    <div>
-                      <span className="eyebrow">
-                        {p.category} {p.featured ? '· ★ FEATURED' : ''}
-                      </span>
-                      <div style={{ fontSize: 16, fontWeight: 600, marginTop: 2 }}>{p.title}</div>
-                      <p className="body-copy" style={{ fontSize: 13.5, marginTop: 3 }}>
-                        {p.summary}
-                      </p>
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--crimson)' }}>
-                        {p.metric}
-                      </span>
+                    <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+                      {p.coverUrl && (
+                        <img
+                          src={p.coverUrl}
+                          alt={p.title}
+                          style={{
+                            width: 68,
+                            height: 68,
+                            borderRadius: 8,
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                          }}
+                        />
+                      )}
+                      <div>
+                        <span className="eyebrow">
+                          {p.category} {p.featured ? '· ★ FEATURED' : ''}{' '}
+                          {p.slides && p.slides.length > 1 ? `· ${p.slides.length} SLIDES` : ''}
+                        </span>
+                        <div style={{ fontSize: 16, fontWeight: 600, marginTop: 2 }}>{p.title}</div>
+                        <p className="body-copy" style={{ fontSize: 13.5, marginTop: 3 }}>
+                          {p.summary}
+                        </p>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--crimson)' }}>
+                          {p.metric}
+                        </span>
+                      </div>
                     </div>
                     <button
                       type="button"

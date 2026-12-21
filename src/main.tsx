@@ -3,9 +3,18 @@ import { createRoot } from 'react-dom/client';
 import './styles/scroll.css';
 import App from './App';
 import { AdminPanel } from './pages/AdminPanel';
+import { WorkVault } from './pages/WorkVault';
 
-const isAdminRoute = window.location.pathname.startsWith('/admin');
+const path = window.location.pathname;
+
+function RootRouter() {
+  if (path.startsWith('/admin')) return <AdminPanel />;
+  if (path.startsWith('/work')) return <WorkVault />;
+  return <App />;
+}
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>{isAdminRoute ? <AdminPanel /> : <App />}</StrictMode>
+  <StrictMode>
+    <RootRouter />
+  </StrictMode>
 );

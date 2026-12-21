@@ -9,6 +9,8 @@ export interface CaseStudy {
   challenge: string;
   approach: string;
   accentStyle: 'carousel' | 'single' | 'infographic' | 'banner' | 'audit' | 'kit';
+  coverUrl?: string;
+  slides?: string[];
   featured?: boolean;
 }
 
