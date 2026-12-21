@@ -1,0 +1,10 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": ".cloudflare/output/v1/workers/default/assets",
+  "rewrites": [
+    {
+      "source": "/((?!assets/|images/|api/).*)",
+      "destination": "/index.html"
+    }
+  ]
+}
