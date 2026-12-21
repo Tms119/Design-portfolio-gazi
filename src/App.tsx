@@ -32,7 +32,6 @@ import {
   ScrollTrimSvg,
   SpecialtyVisual,
 } from './components/SumiArt';
-import { InkTrailCanvas } from './components/InkTrailCanvas';
 import { EnsoExplorer } from './components/EnsoExplorer';
 import { Preloader } from './components/Preloader';
 import { CaseStudyModal } from './components/CaseStudyModal';
@@ -66,6 +65,7 @@ const SectionIcon: React.FC<{ icon: string }> = ({ icon }) => {
 export function App() {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const ringCircleRef = useRef<SVGCircleElement | null>(null);
+  const sectionElsRef = useRef<HTMLElement[]>([]);
   const currentXRef = useRef(0);
   const targetXRef = useRef(0);
   const maxScrollXRef = useRef(0);
@@ -74,8 +74,6 @@ export function App() {
 
   const [driverHeight, setDriverHeight] = useState(8000);
   const [activeSectionIndex, setActiveSectionIndex] = useState(0);
-  const [visibleSections, setVisibleSections] = useState<Set<number>>(() => new Set([0]));
-  const [resultsProgress, setResultsProgress] = useState(0.15);
   const [menuOpen, setMenuOpen] = useState(false);
   const [preloaderDone, setPreloaderDone] = useState(false);
 
@@ -146,11 +144,13 @@ export function App() {
     const track = trackRef.current;
     if (!track) return;
 
+    const sectionEls = Array.from(track.querySelectorAll<HTMLElement>('[data-section-id]'));
+    sectionElsRef.current = sectionEls;
+
     if (window.innerWidth <= 960) {
       maxScrollXRef.current = 0;
       track.style.transform = 'none';
-      setVisibleSections(new Set(SECTIONS.map((_, i) => i)));
-      setResultsProgress(1);
+      sectionEls.forEach((el) => el.classList.add('is-visible'));
       return;
     }
 
@@ -159,7 +159,6 @@ export function App() {
     setDriverHeight(totalScrollableX + window.innerHeight);
 
     const trackLeft = track.getBoundingClientRect().left;
-    const sectionEls = track.querySelectorAll<HTMLElement>('[data-section-id]');
     const offsets: number[] = [];
     sectionEls.forEach((el) => {
       offsets.push(el.getBoundingClientRect().left - trackLeft);
@@ -167,18 +166,70 @@ export function App() {
     sectionOffsetsRef.current = offsets;
   }, []);
 
-  // Smooth 60/120fps lerp inertia loop + scroll-driven brush sweep
+  // On-demand 60/120fps lerp loop (sleeps completely at 0% CPU when idle, zero scroll re-renders)
   useEffect(() => {
     measureTrack();
     let rafId = 0;
-    let lastResultsRounded = -1;
+
+    const applyFrame = () => {
+      rafId = 0;
+      if (window.innerWidth <= 960 || !trackRef.current) return;
+
+      const diff = targetXRef.current - currentXRef.current;
+      const stillMoving = Math.abs(diff) > 0.35;
+      currentXRef.current = stillMoving
+        ? currentXRef.current + diff * 0.16
+        : targetXRef.current;
+
+      const x = currentXRef.current;
+      trackRef.current.style.transform = `translate3d(-${x.toFixed(1)}px, 0, 0)`;
+
+      const maxX = maxScrollXRef.current;
+      const pct = maxX > 0 ? Math.min(1, Math.max(0, x / maxX)) : 0;
+      if (ringCircleRef.current) {
+        ringCircleRef.current.style.strokeDashoffset = `${(
+          RING_CIRCUMFERENCE *
+          (1 - pct)
+        ).toFixed(1)}`;
+      }
+
+      const offsets = sectionOffsetsRef.current;
+      const els = sectionElsRef.current;
+      if (offsets.length > 0) {
+        const probeX = x + window.innerWidth * 0.36;
+        const revealEdge = x + window.innerWidth * 0.88;
+        let currentIdx = 0;
+
+        for (let i = 0; i < offsets.length; i++) {
+          if (probeX >= offsets[i]) currentIdx = i;
+          if (revealEdge >= offsets[i] && els[i] && !els[i].classList.contains('is-visible')) {
+            els[i].classList.add('is-visible');
+          }
+        }
+
+        if (currentIdx !== activeIdxRef.current) {
+          activeIdxRef.current = currentIdx;
+          setActiveSectionIndex(currentIdx);
+        }
+      }
+
+      if (stillMoving) {
+        rafId = window.requestAnimationFrame(applyFrame);
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(applyFrame);
+      }
+    };
 
     const onScroll = () => {
       if (window.innerWidth <= 960) return;
       targetXRef.current = Math.min(maxScrollXRef.current, Math.max(0, window.scrollY));
+      scheduleFrame();
     };
 
-    // Translate two-finger horizontal trackpad swipes into vertical scroll cleanly
     const onWheel = (e: WheelEvent) => {
       if (window.innerWidth <= 960 || activeStudy) return;
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 2) {
@@ -187,85 +238,21 @@ export function App() {
       }
     };
 
-    const tick = () => {
-      if (window.innerWidth > 960 && trackRef.current) {
-        const diff = targetXRef.current - currentXRef.current;
-        if (Math.abs(diff) > 0.2) {
-          currentXRef.current += diff * 0.12;
-        } else {
-          currentXRef.current = targetXRef.current;
-        }
-
-        const x = currentXRef.current;
-        trackRef.current.style.transform = `translate3d(-${x.toFixed(2)}px, 0, 0)`;
-
-        // Update progress ring stroke directly (zero React re-renders!)
-        const maxX = maxScrollXRef.current;
-        const pct = maxX > 0 ? Math.min(1, Math.max(0, x / maxX)) : 0;
-        if (ringCircleRef.current) {
-          ringCircleRef.current.style.strokeDashoffset = `${(
-            RING_CIRCUMFERENCE *
-            (1 - pct)
-          ).toFixed(2)}`;
-        }
-
-        // Determine active section & mark entered sections visible
-        const offsets = sectionOffsetsRef.current;
-        if (offsets.length > 0) {
-          const probeX = x + window.innerWidth * 0.36;
-          const revealEdge = x + window.innerWidth * 0.82;
-          let currentIdx = 0;
-
-          for (let i = 0; i < offsets.length; i++) {
-            if (probeX >= offsets[i]) currentIdx = i;
-          }
-
-          if (currentIdx !== activeIdxRef.current) {
-            activeIdxRef.current = currentIdx;
-            setActiveSectionIndex(currentIdx);
-          }
-
-          setVisibleSections((prev) => {
-            let changed = false;
-            const next = new Set(prev);
-            for (let i = 0; i < offsets.length; i++) {
-              if (revealEdge >= offsets[i] && !next.has(i)) {
-                next.add(i);
-                changed = true;
-              }
-            }
-            return changed ? next : prev;
-          });
-
-          // Drive Results ink-brush sweep smoothly when scrolling across section 6 (results)
-          const resultsOffset = offsets[6];
-          if (resultsOffset !== undefined) {
-            const localProg = Math.min(
-              1,
-              Math.max(0.08, (x + window.innerWidth * 0.65 - resultsOffset) / 860)
-            );
-            const rounded = Math.round(localProg * 40) / 40;
-            if (rounded !== lastResultsRounded) {
-              lastResultsRounded = rounded;
-              setResultsProgress(rounded);
-            }
-          }
-        }
-      }
-
-      rafId = window.requestAnimationFrame(tick);
+    const onResize = () => {
+      measureTrack();
+      targetXRef.current = Math.min(maxScrollXRef.current, Math.max(0, window.scrollY));
+      scheduleFrame();
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', measureTrack);
+    window.addEventListener('resize', onResize, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: false });
-    const remeasureTimer = window.setTimeout(measureTrack, 350);
-    rafId = window.requestAnimationFrame(tick);
+    const remeasureTimer = window.setTimeout(onResize, 300);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', measureTrack);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('wheel', onWheel);
       window.clearTimeout(remeasureTimer);
     };
@@ -363,7 +350,6 @@ export function App() {
   return (
     <>
       {!preloaderDone && <Preloader onFinish={() => setPreloaderDone(true)} />}
-      <InkTrailCanvas />
 
       <div className="edge-vignette left" aria-hidden="true" />
       <div className="edge-vignette right" aria-hidden="true" />
@@ -568,10 +554,7 @@ export function App() {
               </section>
 
               {/* SECTION 2: CRAFTSTACK (SHOGI TILES) */}
-              <section
-                className={`scroll-section craftstack-section ${visibleSections.has(1) ? 'is-visible' : ''}`}
-                data-section-id="craftstack"
-              >
+              <section className="scroll-section craftstack-section" data-section-id="craftstack">
                 <div className="vertical-title-col reveal-target">
                   <h2 className="rotated-brush-title">CRAFTSTACK</h2>
                 </div>
@@ -616,10 +599,7 @@ export function App() {
               </section>
 
               {/* SECTION 3: SELECTED WORK (CASE STUDIES) */}
-              <section
-                className={`scroll-section work-section ${visibleSections.has(2) ? 'is-visible' : ''}`}
-                data-section-id="work"
-              >
+              <section className="scroll-section work-section" data-section-id="work">
                 <div className="section-header-row reveal-target">
                   <div>
                     <span className="eyebrow">1,000+ SHIPPED VISUALS · CURATED HIGHLIGHTS</span>
@@ -708,10 +688,7 @@ export function App() {
               </div>
 
               {/* SECTION 4: WHAT I DESIGN (WALNUT WOOD CARDS) */}
-              <section
-                className={`scroll-section specialties-section ${visibleSections.has(3) ? 'is-visible' : ''}`}
-                data-section-id="specialties"
-              >
+              <section className="scroll-section specialties-section" data-section-id="specialties">
                 <div className="reveal-target">
                   <span className="eyebrow">CORE DELIVERABLES</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
@@ -738,10 +715,7 @@ export function App() {
               </section>
 
               {/* SECTION 5: REST OF THE TOOLKIT & FLOATING PILLS */}
-              <section
-                className={`scroll-section toolkit-section ${visibleSections.has(4) ? 'is-visible' : ''}`}
-                data-section-id="toolkit"
-              >
+              <section className="scroll-section toolkit-section" data-section-id="toolkit">
                 <div className="reveal-target">
                   <span className="eyebrow">SYSTEMS + EXECUTION</span>
                   <h2 className="brush-heading" style={{ fontSize: 38, marginTop: 4 }}>
@@ -778,7 +752,7 @@ export function App() {
 
               {/* SECTION 6: WHAT PEOPLE SAY (BAMBOO + REDACTED QUOTES) */}
               <section
-                className={`scroll-section testimonials-section ${visibleSections.has(5) ? 'is-visible' : ''}`}
+                className="scroll-section testimonials-section"
                 data-section-id="testimonials"
               >
                 <div className="bamboo-transition reveal-target">
@@ -786,6 +760,8 @@ export function App() {
                     src="/images/bamboo-crane.jpg"
                     alt="Sumi-e ink-wash bamboo and flying crane"
                     className="bamboo-img"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <span className="eyebrow" style={{ opacity: 0.7 }}>
                     TRUSTED BY TOP 1% CREATORS
@@ -818,11 +794,8 @@ export function App() {
                 </div>
               </section>
 
-              {/* SECTION 7: RESULTS (SCROLL-DRIVEN INK-BRUSH REVEAL) */}
-              <section
-                className={`scroll-section results-section ${visibleSections.has(6) ? 'is-visible' : ''}`}
-                data-section-id="results"
-              >
+              {/* SECTION 7: RESULTS (INK-BRUSH REVEAL) */}
+              <section className="scroll-section results-section" data-section-id="results">
                 <div className="reveal-target">
                   <span className="eyebrow">TRACK RECORD</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
@@ -831,44 +804,27 @@ export function App() {
                 </div>
 
                 <div className="results-ink-canvas reveal-target reveal-delay-1">
-                  <InkBrushSweep progress={resultsProgress} />
+                  <InkBrushSweep progress={1} />
                   <div className="results-grid">
-                    {RESULTS_PROOF.map((stat, idx) => {
-                      const threshold = idx * 0.22;
-                      const revealed = resultsProgress >= threshold;
-                      return (
-                        <div
-                          key={stat.label}
-                          style={{
-                            opacity: revealed ? 1 : 0.22,
-                            transform: revealed ? 'translateY(0)' : 'translateY(10px)',
-                            transition: 'opacity 0.45s ease, transform 0.45s ease',
-                          }}
-                        >
-                          <div className="result-item-label">{stat.label}</div>
-                          <p className="result-item-sub">{stat.sub}</p>
-                        </div>
-                      );
-                    })}
+                    {RESULTS_PROOF.map((stat) => (
+                      <div key={stat.label} className="results-stat-item">
+                        <div className="result-item-label">{stat.label}</div>
+                        <p className="result-item-sub">{stat.sub}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </section>
 
               {/* SECTION 8: EXPLORE (INTERACTIVE ENSO CIRCLE GATE) */}
-              <section
-                className={`scroll-section explore-section ${visibleSections.has(7) ? 'is-visible' : ''}`}
-                data-section-id="explore"
-              >
+              <section className="scroll-section explore-section" data-section-id="explore">
                 <div className="reveal-target">
                   <EnsoExplorer />
                 </div>
               </section>
 
               {/* SECTION 9: CONTACT & REASONS CAROUSEL */}
-              <section
-                className={`scroll-section contact-section ${visibleSections.has(8) ? 'is-visible' : ''}`}
-                data-section-id="contact"
-              >
+              <section className="scroll-section contact-section" data-section-id="contact">
                 <div className="contact-card reveal-target">
                   <div>
                     <div className="gazi-signature">Gazi Al Sahab</div>
