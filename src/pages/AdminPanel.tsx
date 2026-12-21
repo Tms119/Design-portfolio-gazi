@@ -12,6 +12,7 @@ import {
   Lock,
   Upload,
   Images,
+  Pencil,
 } from 'lucide-react';
 import { CaseStudy, Testimonial } from '../data/portfolio';
 import '../styles/admin.css';
@@ -46,7 +47,8 @@ export const AdminPanel: React.FC = () => {
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [settings, setSettings] = useState<Record<string, string>>({});
 
-  // Single / Multi-slide project form state
+  // Single / Multi-slide project form state (supports both Create and Edit)
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [newProject, setNewProject] = useState({
     category: 'CAROUSEL DESIGN',
     title: '',
@@ -62,10 +64,20 @@ export const AdminPanel: React.FC = () => {
   const [uploadedSlides, setUploadedSlides] = useState<string[]>([]);
   const [uploadingSlides, setUploadingSlides] = useState(false);
 
-  // Bulk upload state (upload 10-50 single posts / infographics / banners at once)
+  // Bulk upload state with per-image editable metadata queue
   const [bulkCategory, setBulkCategory] = useState('SINGLE POST');
   const [bulkStatus, setBulkStatus] = useState('');
   const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkQueue, setBulkQueue] = useState<
+    Array<{
+      tempId: string;
+      coverUrl: string;
+      category: string;
+      title: string;
+      summary: string;
+      metric: string;
+    }>
+  >([]);
 
   // New testimonial form state
   const [newTestimonial, setNewTestimonial] = useState({
@@ -207,48 +219,36 @@ export const AdminPanel: React.FC = () => {
     setBulkUploading(true);
     setErrorMsg('');
     try {
-      const items: Array<{
+      const staged: Array<{
+        tempId: string;
+        coverUrl: string;
         category: string;
         title: string;
-        coverUrl: string;
-        accentStyle: string;
+        summary: string;
+        metric: string;
       }> = [];
 
       for (let i = 0; i < files.length; i++) {
-        setBulkStatus(`Uploading ${i + 1} / ${files.length} to Cloudflare R2…`);
+        setBulkStatus(`Uploading ${i + 1} / ${files.length}…`);
         const file = files[i];
         const coverUrl = await uploadFileToR2(file);
         const cleanTitle = file.name
           .replace(/\.[^.]+$/, '')
           .replace(/[-_]+/g, ' ')
           .trim();
-        items.push({
+        staged.push({
+          tempId: `${Date.now()}-${i}`,
+          coverUrl,
           category: bulkCategory,
           title: cleanTitle || `${bulkCategory} #${i + 1}`,
-          coverUrl,
-          accentStyle:
-            bulkCategory === 'BANNER DESIGN'
-              ? 'banner'
-              : bulkCategory === 'CAROUSEL DESIGN'
-                ? 'carousel'
-                : 'single',
+          summary: 'Designed in Figma & Photoshop for high-retention LinkedIn feeds.',
+          metric: 'Shipped for LinkedIn',
         });
       }
 
-      setBulkStatus(`Saving ${items.length} designs to D1…`);
-      const res = await fetch('/api/admin/projects/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Bulk publish failed.');
-      }
-
+      setBulkQueue((prev) => [...prev, ...staged]);
       setBulkStatus('');
-      flashToast(`Bulk published ${items.length} designs straight to /work Vault!`);
-      loadAllData();
+      flashToast(`Uploaded ${staged.length} image(s) — edit titles/descriptions below, then click Publish All.`);
     } catch (err) {
       setBulkStatus('');
       setErrorMsg(err instanceof Error ? err.message : 'Bulk upload failed.');
@@ -258,38 +258,111 @@ export const AdminPanel: React.FC = () => {
     }
   };
 
-  const createProject = async (e: React.FormEvent) => {
+  const publishBulkQueue = async () => {
+    if (bulkQueue.length === 0) return;
+    setBulkUploading(true);
+    setBulkStatus(`Publishing ${bulkQueue.length} designs…`);
+    try {
+      const items = bulkQueue.map((item) => ({
+        category: item.category,
+        title: item.title,
+        summary: item.summary,
+        metric: item.metric,
+        coverUrl: item.coverUrl,
+        accentStyle:
+          item.category === 'BANNER DESIGN'
+            ? 'banner'
+            : item.category === 'CAROUSEL DESIGN'
+              ? 'carousel'
+              : 'single',
+      }));
+      const res = await fetch('/api/admin/projects/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Bulk publish failed.');
+      }
+      setBulkQueue([]);
+      setBulkStatus('');
+      flashToast(`Published ${items.length} designs straight to /work Vault!`);
+      loadAllData();
+    } catch (err) {
+      setBulkStatus('');
+      setErrorMsg(err instanceof Error ? err.message : 'Bulk publish failed.');
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
+  const startEditProject = (p: CaseStudy) => {
+    setEditingProjectId(p.id);
+    setNewProject({
+      category: p.category,
+      title: p.title,
+      summary: p.summary,
+      metric: p.metric,
+      tools: (p.tools || ['Figma', 'Photoshop']).join(', '),
+      deliverables: (p.deliverables || []).join(', '),
+      challenge: p.challenge || '',
+      approach: p.approach || '',
+      accentStyle: p.accentStyle || 'single',
+      featured: Boolean(p.featured),
+    });
+    setUploadedSlides(p.slides && p.slides.length > 0 ? p.slides : p.coverUrl ? [p.coverUrl] : []);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resetProjectForm = () => {
+    setEditingProjectId(null);
+    setNewProject({
+      category: 'CAROUSEL DESIGN',
+      title: '',
+      summary: '',
+      metric: '',
+      tools: 'Figma, Photoshop',
+      deliverables: 'Cover Hook, Slide Grid, CTA Closer',
+      challenge: '',
+      approach: '',
+      accentStyle: 'carousel',
+      featured: false,
+    });
+    setUploadedSlides([]);
+  };
+
+  const saveProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/projects', {
-      method: 'POST',
+    const payload = {
+      ...newProject,
+      coverUrl: uploadedSlides[0] || '',
+      slides: uploadedSlides,
+      tools: newProject.tools.split(',').map((s) => s.trim()).filter(Boolean),
+      deliverables: newProject.deliverables.split(',').map((s) => s.trim()).filter(Boolean),
+    };
+
+    const url = editingProjectId
+      ? `/api/admin/projects/${editingProjectId}`
+      : '/api/admin/projects';
+    const method = editingProjectId ? 'PUT' : 'POST';
+
+    const res = await fetch(url, {
+      method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...newProject,
-        coverUrl: uploadedSlides[0] || '',
-        slides: uploadedSlides,
-        tools: newProject.tools.split(',').map((s) => s.trim()).filter(Boolean),
-        deliverables: newProject.deliverables.split(',').map((s) => s.trim()).filter(Boolean),
-      }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) {
-      setNewProject({
-        category: 'CAROUSEL DESIGN',
-        title: '',
-        summary: '',
-        metric: '',
-        tools: 'Figma, Photoshop',
-        deliverables: 'Cover Hook, Slide Grid, CTA Closer',
-        challenge: '',
-        approach: '',
-        accentStyle: 'carousel',
-        featured: false,
-      });
-      setUploadedSlides([]);
-      flashToast('Project published to D1 & /work Vault!');
+      resetProjectForm();
+      flashToast(
+        editingProjectId
+          ? 'Project updated in D1 & live site!'
+          : 'Project published to D1 & /work Vault!'
+      );
       loadAllData();
     } else {
       const err = await res.json();
-      setErrorMsg(err.error || 'Failed to add project.');
+      setErrorMsg(err.error || 'Failed to save project.');
     }
   };
 
@@ -576,14 +649,14 @@ export const AdminPanel: React.FC = () => {
                   value={bulkCategory}
                   onChange={(e) => setBulkCategory(e.target.value)}
                 >
-                  <option value="SINGLE POST">Category: SINGLE POST</option>
-                  <option value="INFOGRAPHIC">Category: INFOGRAPHIC</option>
-                  <option value="BANNER DESIGN">Category: BANNER DESIGN</option>
-                  <option value="BRAND SYSTEM">Category: BRAND SYSTEM</option>
+                  <option value="SINGLE POST">Default Category: SINGLE POST</option>
+                  <option value="INFOGRAPHIC">Default Category: INFOGRAPHIC</option>
+                  <option value="BANNER DESIGN">Default Category: BANNER DESIGN</option>
+                  <option value="BRAND SYSTEM">Default Category: BRAND SYSTEM</option>
                 </select>
 
                 <label className="btn-send-it" style={{ textAlign: 'center', display: 'block' }}>
-                  {bulkUploading ? bulkStatus || 'UPLOADING…' : 'SELECT MULTIPLE IMAGES TO BULK UPLOAD'}
+                  {bulkUploading ? bulkStatus || 'UPLOADING…' : 'SELECT MULTIPLE IMAGES TO UPLOAD & EDIT'}
                   <input
                     type="file"
                     accept="image/*"
@@ -594,13 +667,101 @@ export const AdminPanel: React.FC = () => {
                   />
                 </label>
               </div>
+
+              {bulkQueue.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <strong>Edit Each Uploaded Design ({bulkQueue.length} ready)</strong>
+                    <button
+                      type="button"
+                      className="btn-send-it"
+                      style={{ maxWidth: 260 }}
+                      disabled={bulkUploading}
+                      onClick={publishBulkQueue}
+                    >
+                      PUBLISH ALL ({bulkQueue.length}) TO VAULT
+                    </button>
+                  </div>
+                  {bulkQueue.map((item, idx) => (
+                    <div key={item.tempId} className="admin-item-row" style={{ alignItems: 'center' }}>
+                      <img
+                        src={item.coverUrl}
+                        alt={item.title}
+                        style={{ width: 72, height: 72, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <input
+                          className="form-input"
+                          placeholder="Title"
+                          value={item.title}
+                          onChange={(e) =>
+                            setBulkQueue((prev) =>
+                              prev.map((q, i) => (i === idx ? { ...q, title: e.target.value } : q))
+                            )
+                          }
+                        />
+                        <select
+                          className="form-select"
+                          value={item.category}
+                          onChange={(e) =>
+                            setBulkQueue((prev) =>
+                              prev.map((q, i) => (i === idx ? { ...q, category: e.target.value } : q))
+                            )
+                          }
+                        >
+                          <option value="SINGLE POST">SINGLE POST</option>
+                          <option value="CAROUSEL DESIGN">CAROUSEL DESIGN</option>
+                          <option value="INFOGRAPHIC">INFOGRAPHIC</option>
+                          <option value="BANNER DESIGN">BANNER DESIGN</option>
+                          <option value="BRAND SYSTEM">BRAND SYSTEM</option>
+                        </select>
+                        <input
+                          className="form-input"
+                          placeholder="Description / Summary"
+                          value={item.summary}
+                          onChange={(e) =>
+                            setBulkQueue((prev) =>
+                              prev.map((q, i) => (i === idx ? { ...q, summary: e.target.value } : q))
+                            )
+                          }
+                        />
+                        <input
+                          className="form-input"
+                          placeholder="Metric (e.g. 2.8× saves)"
+                          value={item.metric}
+                          onChange={(e) =>
+                            setBulkQueue((prev) =>
+                              prev.map((q, i) => (i === idx ? { ...q, metric: e.target.value } : q))
+                            )
+                          }
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="admin-icon-btn"
+                        onClick={() => setBulkQueue((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
-            {/* SINGLE / MULTI-SLIDE CAROUSEL CREATOR */}
-            <form className="admin-panel-card" onSubmit={createProject}>
-              <h2 style={{ fontSize: 19, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Plus size={18} /> Add Carousel Deck or Featured Case Study
-              </h2>
+            {/* SINGLE / MULTI-SLIDE CAROUSEL CREATOR & EDITOR */}
+            <form className="admin-panel-card" onSubmit={saveProject}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <h2 style={{ fontSize: 19, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {editingProjectId ? <Pencil size={18} /> : <Plus size={18} />}
+                  {editingProjectId ? 'Edit Project / Uploaded Design' : 'Add Carousel Deck or Featured Case Study'}
+                </h2>
+                {editingProjectId && (
+                  <button type="button" className="admin-icon-btn" onClick={resetProjectForm}>
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
               <div className="admin-form-grid">
                 <input
                   className="form-input"
@@ -719,7 +880,7 @@ export const AdminPanel: React.FC = () => {
                 Set as Featured Left Showcase Card on Home Handscroll
               </label>
               <button type="submit" className="btn-send-it" style={{ maxWidth: 260 }}>
-                PUBLISH PROJECT
+                {editingProjectId ? 'SAVE CHANGES' : 'PUBLISH PROJECT'}
               </button>
             </form>
 
@@ -758,13 +919,22 @@ export const AdminPanel: React.FC = () => {
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="admin-icon-btn"
-                      onClick={() => deleteProject(p.id)}
-                    >
-                      <Trash2 size={14} /> Delete
-                    </button>
+                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="admin-icon-btn"
+                        onClick={() => startEditProject(p)}
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-icon-btn"
+                        onClick={() => deleteProject(p.id)}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -923,8 +1093,48 @@ export const AdminPanel: React.FC = () => {
                 />
               </div>
             </div>
+            <hr style={{ border: 'none', borderTop: '1px solid rgba(139, 42, 34, 0.16)', margin: '8px 0' }} />
+            <h3 style={{ fontSize: 17, fontWeight: 600 }}>Section Names, Headers &amp; Descriptions</h3>
+            <p className="body-copy" style={{ fontSize: 13.5 }}>
+              Customize any chapter label, heading, or description across the entire handscroll.
+            </p>
+            <div className="admin-form-grid">
+              {[
+                { key: 'heroKicker', label: 'CH.01 HERO KICKER' },
+                { key: 'heroGreeting', label: 'CH.01 HERO INTRO LINE' },
+                { key: 'heroBio', label: 'CH.01 HERO DESCRIPTION' },
+                { key: 'craftKicker', label: 'CH.02 CRAFT KICKER' },
+                { key: 'craftLead', label: 'CH.02 CRAFT SUBTITLE' },
+                { key: 'craftDesc', label: 'CH.02 CRAFT DESCRIPTION' },
+                { key: 'workKicker', label: 'CH.03 WORK KICKER' },
+                { key: 'workHeading', label: 'CH.03 WORK HEADING' },
+                { key: 'workLead', label: 'CH.03 WORK DESCRIPTION' },
+                { key: 'interludeHeading', label: 'INTERLUDE HEADING' },
+                { key: 'interludeDesc', label: 'INTERLUDE DESCRIPTION' },
+                { key: 'specialtiesHeading', label: 'CH.04 FORMATS HEADING' },
+                { key: 'specialtiesLead', label: 'CH.04 FORMATS DESCRIPTION' },
+                { key: 'toolkitHeading', label: 'CH.05 TOOLKIT HEADING' },
+                { key: 'toolkitLead', label: 'CH.05 TOOLKIT DESCRIPTION' },
+                { key: 'testimonialsHeading', label: 'CH.06 TESTIMONIALS HEADING' },
+                { key: 'resultsHeading', label: 'CH.07 RESULTS HEADING' },
+                { key: 'resultsLead', label: 'CH.07 RESULTS DESCRIPTION' },
+                { key: 'contactHeading', label: 'CH.09 CONTACT HEADING' },
+              ].map((field) => (
+                <div key={field.key}>
+                  <label className="eyebrow">{field.label}</label>
+                  <input
+                    className="form-input"
+                    style={{ marginTop: 6 }}
+                    value={settings[field.key] || ''}
+                    placeholder={`Customize ${field.label.toLowerCase()}…`}
+                    onChange={(e) => setSettings({ ...settings, [field.key]: e.target.value })}
+                  />
+                </div>
+              ))}
+            </div>
+
             <button type="submit" className="btn-send-it" style={{ maxWidth: 260 }}>
-              SAVE SETTINGS
+              SAVE ALL SETTINGS
             </button>
           </form>
         )}

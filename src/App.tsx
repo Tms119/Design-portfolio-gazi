@@ -91,6 +91,34 @@ export function App() {
     linkedinUrl: 'https://linkedin.com',
     behanceUrl: 'https://behance.net',
     dribbbleUrl: 'https://dribbble.com',
+    heroKicker: 'CHAPTER 01 · THE SPARK',
+    heroGreeting: "A LinkedIn feed moves in 0.4 seconds — great ideas shouldn't die unread. I'm",
+    heroBio:
+      'I craft high-retention single posts, carousels, infographics, and banners in Figma & Photoshop — trusted behind the scenes by the top 1% of LinkedIn creators.',
+    craftKicker: 'CHAPTER 02 · THE CRAFT',
+    craftLead: "Good taste isn't luck — it's two instruments sharpened daily.",
+    craftDesc:
+      'Every design starts with sharp layout architecture in Figma and finishes with tactile lighting, cutouts, and polish in Photoshop. Hover or tap a shogi tile to inspect the craft.',
+    workKicker: 'CHAPTER 03 · THE PROOF',
+    workHeading: 'SELECTED WORK',
+    workLead: 'From rough founder notes to save-worthy visual stories.',
+    interludeKicker: 'INTERLUDE · HALFWAY THROUGH THE SCROLL',
+    interludeHeading: 'HOW THE CRAFT SCALES',
+    interludeDesc:
+      "You've seen the highlights. Unroll further to explore the formats, the discipline behind 1,000+ shipped visuals, and what top 1% LinkedIn creators say.",
+    specialtiesKicker: 'CHAPTER 04 · THE FORMATS',
+    specialtiesHeading: 'WHAT I DESIGN',
+    specialtiesLead: 'Earn the stop. Hold the swipe. Convert the profile visit.',
+    toolkitKicker: 'CHAPTER 05 · THE DISCIPLINE',
+    toolkitHeading: 'REST OF THE TOOLKIT',
+    toolkitLead: 'Behind every effortless-looking post is invisible layout discipline.',
+    testimonialsKicker: 'CHAPTER 06 · THE ECHO',
+    testimonialsHeading: 'WHAT PEOPLE SAY',
+    resultsKicker: 'CHAPTER 07 · THE MILESTONE',
+    resultsHeading: 'THE NUMBERS BEHIND THE INK',
+    resultsLead: 'Two years of obsessing over contrast, hooks, and mobile readability.',
+    contactKicker: 'CHAPTER 09 · YOUR TURN',
+    contactHeading: "LET'S WRITE YOUR NEXT CHAPTER",
   });
   const [activeStudy, setActiveStudy] = useState<CaseStudy | null>(null);
   const [workFilter, setWorkFilter] = useState<string>('ALL');
@@ -523,9 +551,9 @@ export function App() {
                 </div>
 
                 <div className="hero-copy reveal-target reveal-delay-1">
-                  <span className="story-kicker">CHAPTER 01 · THE SPARK</span>
+                  <span className="story-kicker">{liveSettings.heroKicker}</span>
                   <span className="hero-greeting" style={{ fontSize: 15 }}>
-                    A LinkedIn feed moves in 0.4 seconds — great ideas shouldn&apos;t die unread. I&apos;m
+                    {liveSettings.heroGreeting}
                   </span>
                   <h1 className="brush-heading hero-name">{liveSettings.designerName}</h1>
                   <div className="brush-heading crimson hero-role">{liveSettings.roleTitle}</div>
@@ -534,12 +562,7 @@ export function App() {
                     <span className="strike-brush">template recycler</span>
                     <strong style={{ color: 'var(--crimson)' }}>scroll-stopper.</strong>
                   </div>
-                  <p className="body-copy">
-                    I craft high-retention <strong>single posts</strong>,{' '}
-                    <strong>carousels</strong>, <strong>infographics</strong>, and{' '}
-                    <strong>banners</strong> in Figma &amp; Photoshop — trusted behind the scenes by
-                    the top 1% of LinkedIn creators.
-                  </p>
+                  <p className="body-copy">{liveSettings.heroBio}</p>
 
                   <div className="hero-proof-strip">
                     <span className="proof-chip">{liveSettings.experienceYears}</span>
@@ -574,14 +597,10 @@ export function App() {
 
                 <div className="shogi-arena reveal-target reveal-delay-1">
                   <div>
-                    <span className="story-kicker">CHAPTER 02 · THE CRAFT</span>
-                    <p className="story-lead">
-                      Good taste isn&apos;t luck — it&apos;s two instruments sharpened daily.
-                    </p>
+                    <span className="story-kicker">{liveSettings.craftKicker}</span>
+                    <p className="story-lead">{liveSettings.craftLead}</p>
                     <p className="body-copy" style={{ marginTop: 6 }}>
-                      Every design starts with sharp layout architecture in{' '}
-                      <strong>Figma</strong> and finishes with tactile lighting, cutouts, and polish
-                      in <strong>Photoshop</strong>. Hover or tap a shogi tile to inspect the craft.
+                      {liveSettings.craftDesc}
                     </p>
                   </div>
 
@@ -618,13 +637,11 @@ export function App() {
               <section className="scroll-section work-section" data-section-id="work">
                 <div className="section-header-row reveal-target">
                   <div>
-                    <span className="story-kicker">CHAPTER 03 · THE PROOF</span>
+                    <span className="story-kicker">{liveSettings.workKicker}</span>
                     <h2 className="brush-heading" style={{ fontSize: 38, marginTop: 4 }}>
-                      SELECTED WORK
+                      {liveSettings.workHeading}
                     </h2>
-                    <p className="story-lead">
-                      From rough founder notes to save-worthy visual stories.
-                    </p>
+                    <p className="story-lead">{liveSettings.workLead}</p>
                   </div>
                     <div className="work-filters" role="tablist" aria-label="Filter work by type">
                     {[
@@ -704,11 +721,10 @@ export function App() {
 
             {/* ==================== INTERSTITIAL MATTE GUTTER ==================== */}
             <aside className="interstitial-gutter" aria-label="Story interlude">
-              <span className="eyebrow">INTERLUDE · HALFWAY THROUGH THE SCROLL</span>
-              <h2 className="brush-heading">HOW THE CRAFT SCALES</h2>
+              <span className="eyebrow">{liveSettings.interludeKicker}</span>
+              <h2 className="brush-heading">{liveSettings.interludeHeading}</h2>
               <p className="body-copy" style={{ fontSize: 15 }}>
-                You&apos;ve seen the highlights. Unroll further to explore the formats, the discipline
-                behind 1,000+ shipped visuals, and what top 1% LinkedIn creators say.
+                {liveSettings.interludeDesc}
               </p>
             </aside>
 
@@ -724,13 +740,11 @@ export function App() {
               {/* SECTION 4: WHAT I DESIGN (WALNUT WOOD CARDS) */}
               <section className="scroll-section specialties-section" data-section-id="specialties">
                 <div className="reveal-target">
-                  <span className="story-kicker">CHAPTER 04 · THE FORMATS</span>
+                  <span className="story-kicker">{liveSettings.specialtiesKicker}</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
-                    WHAT I DESIGN
+                    {liveSettings.specialtiesHeading}
                   </h2>
-                  <p className="story-lead">
-                    Earn the stop. Hold the swipe. Convert the profile visit.
-                  </p>
+                  <p className="story-lead">{liveSettings.specialtiesLead}</p>
                 </div>
 
                 <div className="wood-cards-row reveal-target reveal-delay-1">
@@ -754,13 +768,11 @@ export function App() {
               {/* SECTION 5: REST OF THE TOOLKIT & FLOATING PILLS */}
               <section className="scroll-section toolkit-section" data-section-id="toolkit">
                 <div className="reveal-target">
-                  <span className="story-kicker">CHAPTER 05 · THE DISCIPLINE</span>
+                  <span className="story-kicker">{liveSettings.toolkitKicker}</span>
                   <h2 className="brush-heading" style={{ fontSize: 38, marginTop: 4 }}>
-                    REST OF THE TOOLKIT
+                    {liveSettings.toolkitHeading}
                   </h2>
-                  <p className="story-lead">
-                    Behind every effortless-looking post is invisible layout discipline.
-                  </p>
+                  <p className="story-lead">{liveSettings.toolkitLead}</p>
                 </div>
 
                 <div className="toolkit-stage reveal-target reveal-delay-1">
@@ -811,10 +823,10 @@ export function App() {
                 <div className="testimonials-content reveal-target reveal-delay-1">
                   <div>
                     <span className="story-kicker" style={{ marginBottom: 6 }}>
-                      CHAPTER 06 · THE ECHO
+                      {liveSettings.testimonialsKicker}
                     </span>
                     <h2 className="brush-heading crimson-underline" style={{ fontSize: 38 }}>
-                      WHAT PEOPLE SAY
+                      {liveSettings.testimonialsHeading}
                     </h2>
                   </div>
                   <div className="horizon-rule" />
@@ -840,13 +852,11 @@ export function App() {
               {/* SECTION 7: RESULTS (INK-BRUSH REVEAL) */}
               <section className="scroll-section results-section" data-section-id="results">
                 <div className="reveal-target">
-                  <span className="story-kicker">CHAPTER 07 · THE MILESTONE</span>
+                  <span className="story-kicker">{liveSettings.resultsKicker}</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
-                    THE NUMBERS BEHIND THE INK
+                    {liveSettings.resultsHeading}
                   </h2>
-                  <p className="story-lead">
-                    Two years of obsessing over contrast, hooks, and mobile readability.
-                  </p>
+                  <p className="story-lead">{liveSettings.resultsLead}</p>
                 </div>
 
                 <div className="results-ink-canvas reveal-target reveal-delay-1">
@@ -873,12 +883,12 @@ export function App() {
               <section className="scroll-section contact-section" data-section-id="contact">
                 <div className="contact-card reveal-target">
                   <div>
-                    <span className="story-kicker">CHAPTER 09 · YOUR TURN</span>
+                    <span className="story-kicker">{liveSettings.contactKicker}</span>
                     <div className="gazi-signature" style={{ marginTop: 4 }}>
                       Gazi Al Sahab
                     </div>
                     <h2 className="brush-heading" style={{ fontSize: 34, marginTop: 2 }}>
-                      LET&apos;S WRITE YOUR NEXT CHAPTER
+                      {liveSettings.contactHeading}
                     </h2>
                   </div>
 

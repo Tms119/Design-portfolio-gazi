@@ -1721,9 +1721,57 @@ textarea {
     min-width: 0 !important;
     width: 100%;
     height: auto;
-    padding: 58px 20px;
+    padding: 52px 18px;
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .progress-ring-wrap {
+    top: 10px;
+    right: 12px;
+  }
+
+  .progress-ring-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .progress-ring-svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .section-header-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .work-filters {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    gap: 8px;
+  }
+
+  .work-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .work-filter-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 7px 14px;
+    font-size: 12.5px;
+  }
+
+  .shogi-detail-head {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-right: 40px;
   }
 
   .jp-calligraphy {

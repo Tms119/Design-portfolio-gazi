@@ -645,6 +645,8 @@ app.put('/api/admin/projects/:id', async (c) => {
     challenge?: string;
     approach?: string;
     accentStyle?: string;
+    coverUrl?: string;
+    slides?: string[];
     featured?: boolean;
   }>();
 
@@ -652,26 +654,60 @@ app.put('/api/admin/projects/:id', async (c) => {
     await c.env.DB.prepare('UPDATE projects SET featured = 0').run();
   }
 
-  await c.env.DB.prepare(
-    `UPDATE projects
-     SET category = ?, title = ?, summary = ?, metric = ?, tools_json = ?, deliverables_json = ?,
-         challenge = ?, approach = ?, accent_style = ?, featured = ?
-     WHERE id = ?`
-  )
-    .bind(
-      body.category.trim(),
-      body.title.trim(),
-      (body.summary || '').trim(),
-      (body.metric || '').trim(),
-      JSON.stringify(body.tools?.length ? body.tools : ['Figma', 'Photoshop']),
-      JSON.stringify(body.deliverables || []),
-      (body.challenge || '').trim(),
-      (body.approach || '').trim(),
-      body.accentStyle || 'single',
-      body.featured ? 1 : 0,
-      id
+  const slides = Array.isArray(body.slides) ? body.slides.filter(Boolean) : undefined;
+  const coverUrl =
+    typeof body.coverUrl === 'string'
+      ? body.coverUrl.trim()
+      : slides && slides.length > 0
+        ? slides[0]
+        : undefined;
+
+  if (coverUrl !== undefined || slides !== undefined) {
+    await c.env.DB.prepare(
+      `UPDATE projects
+       SET category = ?, title = ?, summary = ?, metric = ?, tools_json = ?, deliverables_json = ?,
+           challenge = ?, approach = ?, accent_style = ?, cover_url = COALESCE(?, cover_url),
+           slides_json = COALESCE(?, slides_json), featured = ?
+       WHERE id = ?`
     )
-    .run();
+      .bind(
+        body.category.trim(),
+        body.title.trim(),
+        (body.summary || '').trim(),
+        (body.metric || '').trim(),
+        JSON.stringify(body.tools?.length ? body.tools : ['Figma', 'Photoshop']),
+        JSON.stringify(body.deliverables || []),
+        (body.challenge || '').trim(),
+        (body.approach || '').trim(),
+        body.accentStyle || 'single',
+        coverUrl ?? null,
+        slides ? JSON.stringify(slides) : null,
+        body.featured ? 1 : 0,
+        id
+      )
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      `UPDATE projects
+       SET category = ?, title = ?, summary = ?, metric = ?, tools_json = ?, deliverables_json = ?,
+           challenge = ?, approach = ?, accent_style = ?, featured = ?
+       WHERE id = ?`
+    )
+      .bind(
+        body.category.trim(),
+        body.title.trim(),
+        (body.summary || '').trim(),
+        (body.metric || '').trim(),
+        JSON.stringify(body.tools?.length ? body.tools : ['Figma', 'Photoshop']),
+        JSON.stringify(body.deliverables || []),
+        (body.challenge || '').trim(),
+        (body.approach || '').trim(),
+        body.accentStyle || 'single',
+        body.featured ? 1 : 0,
+        id
+      )
+      .run();
+  }
 
   return c.json({ ok: true });
 });
