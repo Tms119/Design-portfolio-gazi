@@ -15,7 +15,7 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   experienceYears: '2+ Years Experience',
   designsShipped: '1,000+ Designs Shipped',
   creatorTier: 'Top 1% LinkedIn Creators',
-  email: 'hello@gazialsahab.design',
+  email: 'alsahab890@gmail.com',
   linkedinUrl: 'https://linkedin.com',
   behanceUrl: 'https://behance.net',
   dribbbleUrl: 'https://dribbble.com',

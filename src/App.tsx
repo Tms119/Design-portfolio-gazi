@@ -87,7 +87,7 @@ export function App() {
     experienceYears: '2+ Years Experience',
     designsShipped: '1,000+ Designs Shipped',
     creatorTier: 'Top 1% LinkedIn Creators',
-    email: 'hello@gazialsahab.design',
+    email: 'alsahab890@gmail.com',
     linkedinUrl: 'https://linkedin.com',
     behanceUrl: 'https://behance.net',
     dribbbleUrl: 'https://dribbble.com',
@@ -1006,7 +1006,7 @@ export function App() {
                       <a href={liveSettings.dribbbleUrl || '#'} target="_blank" rel="noreferrer">
                         Dribbble
                       </a>
-                      <a href={`mailto:${liveSettings.email || 'hello@gazialsahab.design'}`}>
+                      <a href={`mailto:${liveSettings.email || 'alsahab890@gmail.com'}`}>
                         Email
                       </a>
                       <a href="/admin">Admin</a>
