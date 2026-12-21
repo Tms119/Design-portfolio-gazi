@@ -1075,21 +1075,13 @@ export const AdminPanel: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="eyebrow">LINKEDIN URL</label>
+                <label className="eyebrow">LINKEDIN PROFILE URL</label>
                 <input
                   className="form-input"
                   style={{ marginTop: 6 }}
+                  placeholder="https://linkedin.com/in/your-handle"
                   value={settings.linkedinUrl || ''}
                   onChange={(e) => setSettings({ ...settings, linkedinUrl: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="eyebrow">BEHANCE URL</label>
-                <input
-                  className="form-input"
-                  style={{ marginTop: 6 }}
-                  value={settings.behanceUrl || ''}
-                  onChange={(e) => setSettings({ ...settings, behanceUrl: e.target.value })}
                 />
               </div>
             </div>

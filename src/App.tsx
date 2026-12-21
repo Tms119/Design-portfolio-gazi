@@ -89,8 +89,6 @@ export function App() {
     creatorTier: 'Top 1% LinkedIn Creators',
     email: 'alsahab890@gmail.com',
     linkedinUrl: 'https://linkedin.com',
-    behanceUrl: 'https://behance.net',
-    dribbbleUrl: 'https://dribbble.com',
     heroKicker: 'CHAPTER 01 · THE SPARK',
     heroGreeting: "A LinkedIn feed moves in 0.4 seconds — great ideas shouldn't die unread. I'm",
     heroBio:
@@ -1034,14 +1032,8 @@ export function App() {
                   {/* Social Links & Sign-off */}
                   <footer className="contact-footer">
                     <div className="social-links">
-                      <a href={liveSettings.linkedinUrl || '#'} target="_blank" rel="noreferrer">
+                      <a href={liveSettings.linkedinUrl || 'https://linkedin.com'} target="_blank" rel="noreferrer">
                         LinkedIn
-                      </a>
-                      <a href={liveSettings.behanceUrl || '#'} target="_blank" rel="noreferrer">
-                        Behance
-                      </a>
-                      <a href={liveSettings.dribbbleUrl || '#'} target="_blank" rel="noreferrer">
-                        Dribbble
                       </a>
                       <a href={`mailto:${liveSettings.email || 'alsahab890@gmail.com'}`}>
                         Email

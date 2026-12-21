@@ -16,8 +16,6 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   creatorTier: 'Top 1% LinkedIn Creators',
   email: 'alsahab890@gmail.com',
   linkedinUrl: 'https://linkedin.com',
-  behanceUrl: 'https://behance.net',
-  dribbbleUrl: 'https://dribbble.com',
 };
 
 const SESSION_COOKIE = 'gazi_admin_session';
