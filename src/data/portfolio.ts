@@ -39,15 +39,15 @@ export interface Testimonial {
 }
 
 export const SECTIONS = [
-  { id: 'welcome', label: 'Welcome', icon: 'torii' },
-  { id: 'craftstack', label: 'Craft stack', icon: 'shogi' },
-  { id: 'work', label: 'Selected work', icon: 'layers' },
-  { id: 'specialties', label: 'What I design', icon: 'brush' },
-  { id: 'toolkit', label: 'Toolkit & skills', icon: 'grid' },
-  { id: 'testimonials', label: 'What people say', icon: 'quote' },
-  { id: 'results', label: 'By the numbers', icon: 'chart' },
-  { id: 'explore', label: 'Design process', icon: 'enso' },
-  { id: 'contact', label: "Let's talk", icon: 'mail' },
+  { id: 'welcome', chapter: 'CH. 01', label: 'The Spark', icon: 'torii' },
+  { id: 'craftstack', chapter: 'CH. 02', label: 'The Craft', icon: 'shogi' },
+  { id: 'work', chapter: 'CH. 03', label: 'The Proof', icon: 'layers' },
+  { id: 'specialties', chapter: 'CH. 04', label: 'The Formats', icon: 'brush' },
+  { id: 'toolkit', chapter: 'CH. 05', label: 'The Discipline', icon: 'grid' },
+  { id: 'testimonials', chapter: 'CH. 06', label: 'The Echo', icon: 'quote' },
+  { id: 'results', chapter: 'CH. 07', label: 'The Milestone', icon: 'chart' },
+  { id: 'explore', chapter: 'CH. 08', label: 'The Ritual', icon: 'enso' },
+  { id: 'contact', chapter: 'CH. 09', label: 'Your Turn', icon: 'mail' },
 ] as const;
 
 export const SHOGI_TOOLS: ShogiTool[] = [

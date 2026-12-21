@@ -448,33 +448,36 @@ export function App() {
         )}
       </div>
 
-      {/* Bottom-Center Chapter Progress Dots */}
-      <div className="chapter-dots" role="tablist" aria-label="Scroll progress chapters">
+      {/* Bottom-Center Live Story Chapter Bar */}
+      <div className="chapter-dots" role="tablist" aria-label="Story chapters">
+        <span className="chapter-story-label">
+          {currentSection.chapter} · {currentSection.label}
+        </span>
         {SECTIONS.map((sec, idx) => (
           <button
             key={sec.id}
             type="button"
             role="tab"
             aria-selected={idx === activeSectionIndex}
-            aria-label={`Jump to ${sec.label}`}
-            title={sec.label}
+            aria-label={`${sec.chapter}: ${sec.label}`}
+            title={`${sec.chapter} · ${sec.label}`}
             className={`chapter-dot ${idx === activeSectionIndex ? 'is-active' : ''}`}
             onClick={() => scrollToSection(sec.id)}
           />
         ))}
       </div>
 
-      {/* Bottom-Right Context-Aware Next Section Cue */}
+      {/* Bottom-Right Context-Aware Next Chapter Cue */}
       <button
         type="button"
         className="next-cue-btn"
         onClick={() => scrollToSection(isAtEnd ? 'welcome' : nextSection.id)}
       >
         {activeSectionIndex === 0
-          ? 'Scroll or drag to unroll'
+          ? 'Unroll the story'
           : isAtEnd
-            ? 'Back to start'
-            : `Next: ${nextSection.label}`}
+            ? 'Read from Ch. 01'
+            : `${nextSection.chapter}: ${nextSection.label}`}
         <ArrowRight size={15} />
       </button>
 
@@ -520,7 +523,10 @@ export function App() {
                 </div>
 
                 <div className="hero-copy reveal-target reveal-delay-1">
-                  <span className="hero-greeting">Hellooo! I am</span>
+                  <span className="story-kicker">CHAPTER 01 · THE SPARK</span>
+                  <span className="hero-greeting" style={{ fontSize: 15 }}>
+                    A LinkedIn feed moves in 0.4 seconds — great ideas shouldn&apos;t die unread. I&apos;m
+                  </span>
                   <h1 className="brush-heading hero-name">{liveSettings.designerName}</h1>
                   <div className="brush-heading crimson hero-role">{liveSettings.roleTitle}</div>
                   <div className="hero-wit-line">
@@ -568,7 +574,10 @@ export function App() {
 
                 <div className="shogi-arena reveal-target reveal-delay-1">
                   <div>
-                    <span className="eyebrow">FIGMA &amp; PHOTOSHOP MASTERY</span>
+                    <span className="story-kicker">CHAPTER 02 · THE CRAFT</span>
+                    <p className="story-lead">
+                      Good taste isn&apos;t luck — it&apos;s two instruments sharpened daily.
+                    </p>
                     <p className="body-copy" style={{ marginTop: 6 }}>
                       Every design starts with sharp layout architecture in{' '}
                       <strong>Figma</strong> and finishes with tactile lighting, cutouts, and polish
@@ -609,10 +618,13 @@ export function App() {
               <section className="scroll-section work-section" data-section-id="work">
                 <div className="section-header-row reveal-target">
                   <div>
-                    <span className="eyebrow">1,000+ SHIPPED VISUALS · CURATED HIGHLIGHTS</span>
+                    <span className="story-kicker">CHAPTER 03 · THE PROOF</span>
                     <h2 className="brush-heading" style={{ fontSize: 38, marginTop: 4 }}>
                       SELECTED WORK
                     </h2>
+                    <p className="story-lead">
+                      From rough founder notes to save-worthy visual stories.
+                    </p>
                   </div>
                     <div className="work-filters" role="tablist" aria-label="Filter work by type">
                     {[
@@ -691,12 +703,12 @@ export function App() {
             </div>
 
             {/* ==================== INTERSTITIAL MATTE GUTTER ==================== */}
-            <aside className="interstitial-gutter" aria-label="Viewing note">
-              <h2 className="brush-heading">BEST VIEWED ON DESKTOP</h2>
+            <aside className="interstitial-gutter" aria-label="Story interlude">
+              <span className="eyebrow">INTERLUDE · HALFWAY THROUGH THE SCROLL</span>
+              <h2 className="brush-heading">HOW THE CRAFT SCALES</h2>
               <p className="body-copy" style={{ fontSize: 15 }}>
-                Everything here works cleanly on a phone. The sideways handscroll, ink trails, and
-                tactile hover craft were made for a wider canvas — open it on a laptop whenever you
-                can.
+                You&apos;ve seen the highlights. Unroll further to explore the formats, the discipline
+                behind 1,000+ shipped visuals, and what top 1% LinkedIn creators say.
               </p>
             </aside>
 
@@ -712,10 +724,13 @@ export function App() {
               {/* SECTION 4: WHAT I DESIGN (WALNUT WOOD CARDS) */}
               <section className="scroll-section specialties-section" data-section-id="specialties">
                 <div className="reveal-target">
-                  <span className="eyebrow">CORE DELIVERABLES</span>
+                  <span className="story-kicker">CHAPTER 04 · THE FORMATS</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
                     WHAT I DESIGN
                   </h2>
+                  <p className="story-lead">
+                    Earn the stop. Hold the swipe. Convert the profile visit.
+                  </p>
                 </div>
 
                 <div className="wood-cards-row reveal-target reveal-delay-1">
@@ -739,10 +754,13 @@ export function App() {
               {/* SECTION 5: REST OF THE TOOLKIT & FLOATING PILLS */}
               <section className="scroll-section toolkit-section" data-section-id="toolkit">
                 <div className="reveal-target">
-                  <span className="eyebrow">SYSTEMS + EXECUTION</span>
+                  <span className="story-kicker">CHAPTER 05 · THE DISCIPLINE</span>
                   <h2 className="brush-heading" style={{ fontSize: 38, marginTop: 4 }}>
                     REST OF THE TOOLKIT
                   </h2>
+                  <p className="story-lead">
+                    Behind every effortless-looking post is invisible layout discipline.
+                  </p>
                 </div>
 
                 <div className="toolkit-stage reveal-target reveal-delay-1">
@@ -792,6 +810,9 @@ export function App() {
 
                 <div className="testimonials-content reveal-target reveal-delay-1">
                   <div>
+                    <span className="story-kicker" style={{ marginBottom: 6 }}>
+                      CHAPTER 06 · THE ECHO
+                    </span>
                     <h2 className="brush-heading crimson-underline" style={{ fontSize: 38 }}>
                       WHAT PEOPLE SAY
                     </h2>
@@ -819,10 +840,13 @@ export function App() {
               {/* SECTION 7: RESULTS (INK-BRUSH REVEAL) */}
               <section className="scroll-section results-section" data-section-id="results">
                 <div className="reveal-target">
-                  <span className="eyebrow">TRACK RECORD</span>
+                  <span className="story-kicker">CHAPTER 07 · THE MILESTONE</span>
                   <h2 className="brush-heading" style={{ fontSize: 40, marginTop: 4 }}>
                     THE NUMBERS BEHIND THE INK
                   </h2>
+                  <p className="story-lead">
+                    Two years of obsessing over contrast, hooks, and mobile readability.
+                  </p>
                 </div>
 
                 <div className="results-ink-canvas reveal-target reveal-delay-1">
@@ -849,9 +873,12 @@ export function App() {
               <section className="scroll-section contact-section" data-section-id="contact">
                 <div className="contact-card reveal-target">
                   <div>
-                    <div className="gazi-signature">Gazi Al Sahab</div>
+                    <span className="story-kicker">CHAPTER 09 · YOUR TURN</span>
+                    <div className="gazi-signature" style={{ marginTop: 4 }}>
+                      Gazi Al Sahab
+                    </div>
                     <h2 className="brush-heading" style={{ fontSize: 34, marginTop: 2 }}>
-                      LET&apos;S WORK TOGETHER
+                      LET&apos;S WRITE YOUR NEXT CHAPTER
                     </h2>
                   </div>
 

@@ -55,7 +55,7 @@ export const EnsoExplorer: React.FC = () => {
 
   return (
     <div className="enso-container">
-      <span className="eyebrow">INTERACTIVE GATE</span>
+      <span className="story-kicker">CHAPTER 08 · THE RITUAL</span>
 
       {!unlocked ? (
         <>

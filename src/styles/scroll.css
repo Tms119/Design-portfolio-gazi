@@ -395,20 +395,58 @@ textarea {
   transform: scale(0.985);
 }
 
-/* Bottom chapter dot indicator */
+/* Bottom chapter story bar */
 .chapter-dots {
   position: fixed;
   left: 50%;
-  bottom: 9px;
+  bottom: 6px;
   transform: translateX(-50%);
   z-index: 90;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
+  gap: 10px;
+  padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(252, 251, 227, 0.88);
-  border: 1px solid rgba(139, 42, 34, 0.14);
+  background: rgba(252, 251, 227, 0.96);
+  border: 1px solid rgba(139, 42, 34, 0.18);
+  box-shadow: 0 3px 10px rgba(44, 44, 39, 0.06);
+}
+
+.chapter-story-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--crimson);
+  padding-right: 8px;
+  border-right: 1px solid rgba(139, 42, 34, 0.2);
+  white-space: nowrap;
+}
+
+.story-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--crimson);
+}
+
+.story-kicker::before {
+  content: '';
+  width: 18px;
+  height: 1.5px;
+  background: var(--crimson);
+  opacity: 0.7;
+}
+
+.story-lead {
+  font-size: 14.5px;
+  font-style: italic;
+  color: var(--ink-subtle);
+  margin-top: 4px;
 }
 
 .chapter-dot {
